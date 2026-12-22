@@ -49,7 +49,7 @@
       <ul class="hints">${p.hints.map(h => `<li>${h}</li>`).join('')}</ul>
       <textarea id="${f}" data-t="${p.key}" aria-label="${name}" maxlength="3000" placeholder="Пиши как другу, с подробностями">${esc(v || '')}</textarea>
       ${canRecord ? `<div class="voice">${vo ? `<audio controls src="${vo.url}"></audio><button type="button" class="quiet" data-del="${p.key}">Удалить запись</button>`
-        : `<button type="button" class="mic${on ? ' on' : ''}" data-rec="${p.key}">${mic}<span>${on ? 'Остановить 0:00' : 'Можно голосом'}</span></button><span class="note">До двух минут. Запись услышит только команда опроса.</span>`}</div>` : ''}
+        : `<button type="button" class="mic${on ? ' on' : ''}" data-rec="${p.key}">${mic}<span>${on ? 'Остановить 0:00' : 'Можно голосом'}</span></button><span class="note">До двух минут. Запись получит команда опроса, а текст из неё сделает программа.</span>`}</div>` : ''}
       ${S.asked[p.key] ? `<div class="follow"><label class="lab" for="${f}b">${p.follow}</label><textarea class="mid" id="${f}b" data-t="${p.key}+" maxlength="1500">${esc(S.A[p.key + '+'] || '')}</textarea></div>` : ''}</div>`;
   }
 
@@ -92,7 +92,7 @@
       ${window.ENDPOINT ? '' : '<div class="trial">Пробная версия: ответы пока не сохраняются.</div>'}
       <button class="main" data-a="start">${S.began ? 'Продолжить' : 'Войти'}</button>
       <small>6–8 минут, от 18 лет. Подойдёт, даже если чай ты не любишь. Почти всё в кнопках, а истории добавляй по желанию.</small>
-      <details><summary>Что будет с ответами</summary>Это учебный опрос студентов ЦУ, участие добровольное. Имя и контакты не нужны, не называй их и в записи. Ответы и голосовые записи получит команда опроса, когда ты нажмёшь «Отправить». Черновик текста хранится только в твоём браузере. Нажимая «Можно голосом», ты соглашаешься на запись.</details></div></div>`;
+      <details><summary>Что будет с ответами</summary>Это учебный опрос студентов ЦУ, участие добровольное. Имя и контакты не нужны, не называй их и в записи. Ответы и голосовые записи получит команда опроса, когда ты нажмёшь «Отправить». Голос расшифровывает внешний сервис распознавания речи Groq. Черновик текста хранится только в твоём браузере. Нажимая «Можно голосом», ты соглашаешься на запись.</details></div></div>`;
   }
 
   function end() {
@@ -114,6 +114,7 @@
         rows.push([n, (v || '').trim()]);
         rows.push([n + ' (уточнение)', S.asked[p.key] ? (S.A[p.key + '+'] || '').trim() : '']);
         rows.push([n + ' (голос)', voices[p.key] ? { voice: p.key } : '']);
+        rows.push([n + ' (расшифровка)', '']);
       } else rows.push([n, Array.isArray(v) ? v.join(', ') : p.t === 'one' && !p.opts.includes(v) ? '' : (v || '').trim()]);
     }
     return rows;
