@@ -7,9 +7,11 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { Store, Refused } from './store.js';
 import { zip } from './word.js';
 import * as admin from './admin.js';
+import { Auth } from './auth.js';
 
-const { DATA = '/data', SITE = '/app/site', PORT = 8080, ADMIN_PORT = 8081, WORKER_TOKEN = '' } = process.env;
+const { DATA = '/data', SITE = '/app/site', PORT = 8080, ADMIN_PORT = 8081, WORKER_TOKEN = '', ADMIN_HASH = '' } = process.env;
 if (WORKER_TOKEN.length < 32) throw Error('WORKER_TOKEN не задан');
+const auth = /^[0-9a-f]{32}:[0-9a-f]{64}$/.test(ADMIN_HASH.trim()) ? new Auth(ADMIN_HASH.trim()) : null;
 const store = new Store(DATA), HERE = import.meta.dirname;
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2' };
 
@@ -25,13 +27,14 @@ const file = (res, f) => send(res, 200, f.body, { 'Content-Type': f.type, 'Cache
   'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" });
 
 let reading = 0;
-async function body(req, max) {
+async function text(req, max) {
   if (Number(req.headers['content-length']) > max) throw new Refused(413, 'too big');
   if (reading >= 4) throw new Refused(503, 'busy');
   reading++;
-  try { const c = []; let n = 0; for await (const b of req) { n += b.length; if (n > max) throw new Refused(413, 'too big'); c.push(b); } try { return JSON.parse(Buffer.concat(c)); } catch { throw new Refused(400, 'json'); } }
+  try { const c = []; let n = 0; for await (const b of req) { n += b.length; if (n > max) throw new Refused(413, 'too big'); c.push(b); } return Buffer.concat(c).toString(); }
   finally { reading--; }
 }
+const body = async (req, max) => { const t = await text(req, max); try { return JSON.parse(t); } catch { throw new Refused(400, 'json'); } };
 // общий потолок приёма: адрес человека до нас не доходит (перед Caddy стоит TCP-прокси)
 const recent = []; const tooMany = () => { const t = Date.now(); while (recent[0] < t - 600000) recent.shift(); return recent.push(t) > 300; };
 
@@ -76,6 +79,8 @@ const pub = http.createServer({ requestTimeout: 120000 }, guard(async (req, res,
     if (url === '/api/worker/next' && req.method === 'POST') { const j = await next(); return j ? json(res, 200, j) : send(res, 204); }
     if (url === '/api/worker/done' && req.method === 'POST') { done(await body(req, 1 << 20)); return json(res, 200, { ok: true }); }
   }
+  if (auth && url === '/admin') return send(res, 308, '', { Location: '/admin/' });
+  if (auth && url.startsWith('/admin/')) return signed(req, res, url.slice(6));
   const f = files.get(url);
   if (f && (req.method === 'GET' || req.method === 'HEAD')) return file(res, f);
   send(res, 404, 'Такой страницы нет', { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -84,15 +89,31 @@ const pub = http.createServer({ requestTimeout: 120000 }, guard(async (req, res,
 const CSP = { 'Content-Security-Policy': "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" };
 const attach = n => ({ 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(n)}` });
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-const adm = http.createServer(guard(async (req, res, url) => {
+const own = req => req.headers['sec-fetch-site'] ? req.headers['sec-fetch-site'] === 'same-origin' : !!req.headers.origin && URL.parse(req.headers.origin)?.host === req.headers.host;
+const open = url => url === '/admin.css' || url === '/icon.svg' || url === '/fonts.css' || url.startsWith('/fonts/');
+
+// админка на публичном адресе: сначала пароль, потом те же страницы
+async function signed(req, res, url) {
+  const html = (code, b) => send(res, code, b, { 'Content-Type': TYPES.html, ...CSP }), cookie = (v, age) => `tea=${v}; Path=/admin/; Max-Age=${age}; HttpOnly; Secure; SameSite=Strict`;
+  if (url === '/login' && req.method === 'POST') {
+    if (!own(req)) throw new Refused(403, 'origin');
+    const f = new URLSearchParams(await text(req, 2000)), r = await auth.enter(f.get('login')?.trim(), f.get('password')?.trim() ?? '');
+    return r.token ? send(res, 303, '', { Location: '/admin/', 'Set-Cookie': cookie(r.token, 604800) }) : html(401, admin.login('/admin', r.bad));
+  }
+  if (!auth.valid(req) && !open(url)) return req.method === 'GET' && url === '/' ? html(200, admin.login('/admin')) : send(res, 303, '', { Location: '/admin/' });
+  if (url === '/logout' && req.method === 'POST') { if (!own(req)) throw new Refused(403, 'origin'); auth.leave(req); return send(res, 303, '', { Location: '/admin/', 'Set-Cookie': cookie('', 0) }); }
+  return results(req, res, url, '/admin');
+}
+
+async function results(req, res, url, base) {
   const html = b => send(res, 200, b, { 'Content-Type': TYPES.html, ...CSP }); let m;
   if (req.method === 'POST') {
-    if (req.headers['sec-fetch-site'] !== 'same-origin') throw new Refused(403, 'origin');
+    if (!own(req)) throw new Refused(403, 'origin');
     if (!(m = /^\/r\/([\w-]+)\/delete$/.exec(url))) throw new Refused(404, 'no page');
-    store.remove(m[1]); return send(res, 303, '', { Location: '/' });
+    store.remove(m[1]); return send(res, 303, '', { Location: base + '/' });
   }
   if (url === '/health') return json(res, 200, { ok: true });
-  if (url === '/') return html(admin.home(store.list(), store.waiting().filter(([a]) => Date.now() - Date.parse(a.at) > 3600000).length));
+  if (url === '/') return html(admin.home(base, store.list(), store.waiting().filter(([a]) => Date.now() - Date.parse(a.at) > 3600000).length));
   if (url === '/admin.css') return file(res, css);
   if (url === '/icon.svg' || url === '/fonts.css' || url.startsWith('/fonts/')) { const f = files.get(url); if (f) return file(res, f); }
   if (url === '/answers.csv') return send(res, 200, admin.csv(store.list()), { 'Content-Type': 'text/csv; charset=utf-8', ...attach('Чайная вечеринка.csv') });
@@ -101,7 +122,7 @@ const adm = http.createServer(guard(async (req, res, url) => {
     for (const a of list) { const n = admin.fileName(a); out.push([n + '.docx', admin.word(a)]); for (const v of Object.keys(a.voices)) out.push([`Записи/${n} ${a.voices[v].file}`, fs.readFileSync(store.file(a, v))]); }
     return send(res, 200, zip(out), { 'Content-Type': 'application/zip', ...attach('Чайная вечеринка.zip') });
   }
-  if ((m = /^\/r\/([\w-]+)(\.docx)?$/.exec(url)) && store.all.has(m[1])) { const a = store.all.get(m[1]); return m[2] ? send(res, 200, admin.word(a), { 'Content-Type': DOCX, ...attach(admin.fileName(a) + '.docx') }) : html(admin.one(a)); }
+  if ((m = /^\/r\/([\w-]+)(\.docx)?$/.exec(url)) && store.all.has(m[1])) { const a = store.all.get(m[1]); return m[2] ? send(res, 200, admin.word(a), { 'Content-Type': DOCX, ...attach(admin.fileName(a) + '.docx') }) : html(admin.one(base, a)); }
   if ((m = /^\/audio\/([\w-]+)\/([A-Za-z]+)$/.exec(url)) && store.all.has(m[1]) && Object.hasOwn(store.all.get(m[1]).voices, m[2])) {
     const a = store.all.get(m[1]), b = fs.readFileSync(store.file(a, m[2])), r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || ''), h = { 'Content-Type': a.voices[m[2]].mime, 'Accept-Ranges': 'bytes' };
     if (!r || (!r[1] && !r[2])) return send(res, 200, b, h);
@@ -110,7 +131,8 @@ const adm = http.createServer(guard(async (req, res, url) => {
     return send(res, 206, b.subarray(from, to + 1), { ...h, 'Content-Range': `bytes ${from}-${to}/${b.length}` });
   }
   send(res, 404, 'Такой страницы нет', { 'Content-Type': 'text/plain; charset=utf-8' });
-}));
+}
+const adm = http.createServer(guard((req, res, url) => results(req, res, url, '')));
 
 pub.listen(PORT); adm.listen(ADMIN_PORT);
 console.log(`ответов: ${store.all.size}, ждут расшифровки: ${store.waiting().length}`);
