@@ -1,0 +1,86 @@
+:root{--ink:#2a120a;--soft:#6b4a3c;--green:#0b5a43;--green-d:#063a2b;--yel:#ffd34d;--line:#dcc9bb;--brew:#ffd34d;--deep:#f5a524}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{background:var(--brew);transition:background-color 1s}
+body{margin:0;min-height:100vh;min-height:100dvh;color:var(--ink);font:17px/1.45 "Golos Text",Arial,sans-serif;overflow-x:clip;position:relative}
+/* цвет расходится от ярлычка, как заварка в воде */
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(70% 55% at 22% 88%,var(--deep),transparent 72%),radial-gradient(60% 60% at 84% 62%,var(--deep),transparent 70%);transition:opacity 1s}
+h1,h2,h3,p,fieldset{margin:0;padding:0;border:0}
+h1,h2,h3{font-family:Podkova,Georgia,serif;font-weight:800;line-height:1.08;text-wrap:balance}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--green);outline-offset:3px}
+
+.main{display:block;width:100%;min-height:58px;padding:14px 20px;border:0;border-radius:10px;background:var(--green);color:#fff;font-weight:700;font-size:18px;box-shadow:0 4px 0 var(--green-d)}
+.main:active{transform:translateY(3px);box-shadow:0 1px 0 var(--green-d)}
+.main:disabled{background:#e9ddd4;color:#7a6054;box-shadow:none;cursor:default;transform:none}
+.quiet{border:0;background:none;padding:10px 4px;min-height:44px;color:var(--soft);text-decoration:underline;text-underline-offset:4px}
+
+/* начало */
+.start{min-height:100vh;min-height:100dvh;max-width:1120px;margin:auto;padding:20px 22px 32px;display:grid;align-content:center;gap:12px}
+.start .glass{height:min(43vh,400px);margin:auto;display:block;max-width:100%}
+.start h1{font-size:clamp(46px,13vw,92px);line-height:.92;letter-spacing:-.02em}
+.start p{font-size:19px;margin:14px 0 22px;max-width:32em}
+.start small,.start details{display:block;font-size:15px;line-height:1.45;margin-top:18px;max-width:38em}
+.start details{margin-top:8px}
+summary{cursor:pointer;text-decoration:underline;text-underline-offset:4px;padding:8px 0}
+.trial{background:#fff;border-radius:8px;padding:10px 14px;font-size:15px;margin-bottom:16px}
+@media(min-width:860px){.start{grid-template-columns:1fr 1fr;align-items:center;gap:56px}.start .glass{height:min(76vh,640px)}.start .main{max-width:360px}}
+
+/* вопрос на ярлычке чайного пакетика */
+.tagwrap{max-width:620px;margin:auto;padding:0 12px 40px;filter:drop-shadow(0 12px 22px #5a1d0626)}
+.string{width:3px;height:44px;background:#fff;margin:0 auto -30px;position:relative;z-index:2}
+.tag{background:#fff;clip-path:polygon(44px 0,calc(100% - 44px) 0,100% 44px,100% 100%,0 100%,0 44px);padding:22px 22px 0;transform-origin:50% -60px}
+.hole{width:16px;height:16px;border-radius:50%;background:var(--brew);margin:0 auto 12px;transition:background-color 1s}
+.enter{animation:hang .55s cubic-bezier(.2,.9,.3,1)}
+@keyframes hang{0%{transform:rotate(-2.2deg) translateY(-14px)}55%{transform:rotate(.9deg)}100%{transform:none}}
+.top{display:flex;align-items:center;gap:14px;margin-bottom:18px;color:var(--soft);font-size:15px}
+.top button{margin-left:-4px}
+.top progress{flex:1;height:8px;appearance:none;-webkit-appearance:none;border:0;border-radius:4px;overflow:hidden;background:#f1e6dd}
+.top progress::-webkit-progress-bar{background:#f1e6dd}
+.top progress::-webkit-progress-value{background:linear-gradient(90deg,#ffd34d,#e8741c);transition:inline-size .6s}
+.top progress::-moz-progress-bar{background:#e8741c}
+h2{font-size:clamp(27px,7vw,36px)}
+.sub{color:var(--soft);margin-top:8px}
+.part{margin-top:22px}
+.lab{display:block;font-weight:700;font-size:18px;margin-bottom:10px;padding:0}
+.opts{display:grid;gap:8px}
+.opts.c{display:flex;flex-wrap:wrap}
+.opts button{min-height:50px;padding:11px 16px;border:2px solid var(--line);border-radius:10px;background:#fff;text-align:left;line-height:1.25;font-weight:500}
+.opts button[aria-pressed=true]{background:var(--yel);border-color:var(--ink)}
+.opts button:disabled{opacity:.45;cursor:default}
+@media(hover:hover){.opts button:hover:not(:disabled){border-color:var(--ink)}}
+input,textarea{display:block;width:100%;border:2px solid var(--line);border-radius:10px;background:#fff;padding:13px 15px;min-height:52px}
+textarea{resize:vertical;min-height:132px}
+textarea.mid{min-height:88px}
+input:focus,textarea:focus{outline:0;border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+::placeholder{color:#806a5e;opacity:1}
+.hints{margin:0 0 12px;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 18px;color:var(--soft)}
+.voice{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin-top:10px}
+.mic{display:inline-flex;align-items:center;gap:10px;min-height:50px;padding:10px 18px;border:2px solid var(--green);border-radius:10px;background:#fff;color:var(--green);font-weight:700}
+.mic svg{width:20px;height:20px;fill:currentColor}
+.mic.on{background:#c22f12;border-color:#c22f12;color:#fff;font-variant-numeric:tabular-nums}
+.voice audio{height:44px;flex:1 1 220px;max-width:100%}
+.note{font-size:15px;color:var(--soft);line-height:1.4}
+.follow{margin-top:18px;padding:16px;background:#fff3c9;border-radius:10px;animation:rise .3s}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.guest{display:block;height:176px;margin:0 auto 10px}
+.ln{fill:none;stroke:#2a120a;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.foot{margin:24px -22px 0;padding:14px 22px 22px;background:#fff;text-align:center}
+.foot .quiet{margin-top:8px}
+.err{color:#a8260c;font-weight:600;margin-bottom:10px}
+@media(min-width:620px){.tag{padding:26px 44px 0}.foot{margin-inline:-44px;padding-inline:44px}.tagwrap{padding-top:4vh}.string{height:calc(44px + 4vh);margin-top:-4vh}}
+
+/* финал */
+.end .guest{height:210px}
+.end h1{font-size:clamp(38px,10vw,54px);text-align:center}
+.end .who{text-align:center;color:var(--soft)}
+.end .desc{font-size:18px;margin-top:14px}
+.recipe{margin:26px -22px 0;padding:24px 22px;background:var(--yel)}
+.recipe h3{font-size:27px;margin:4px 0 8px}
+@media(min-width:620px){.recipe{margin-inline:-44px;padding-inline:44px}}
+.steam path{animation:steam 4s ease-in-out infinite alternate}.steam path:nth-child(2){animation-delay:-2s}
+@keyframes steam{from{transform:translateY(6px);opacity:.5}to{transform:translateY(-6px);opacity:1}}
+.swing{transform-origin:336px 200px;animation:swing 3.5s ease-in-out infinite alternate}
+@keyframes swing{from{transform:rotate(-7deg)}to{transform:rotate(8deg)}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
