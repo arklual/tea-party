@@ -92,7 +92,7 @@
       ${window.ENDPOINT ? '' : '<div class="trial">Пробная версия: ответы пока не сохраняются.</div>'}
       <button class="main" data-a="start">${S.began ? 'Продолжить' : 'Войти'}</button>
       <small>6–8 минут, от 18 лет. Подойдёт, даже если чай ты не любишь. Почти всё в кнопках, а истории добавляй по желанию.</small>
-      <details><summary>Что будет с ответами</summary>Это учебный опрос студентов ЦУ, участие добровольное. Имя и контакты не нужны, не называй их и в записи. Ответы и голосовые записи получит команда опроса, когда ты нажмёшь «Отправить». Голос расшифровывает внешний сервис распознавания речи Groq. Черновик текста хранится только в твоём браузере. Нажимая «Можно голосом», ты соглашаешься на запись.</details></div></div>`;
+      <details><summary>Что будет с ответами</summary>Это учебный опрос студентов ЦУ, участие добровольное. Имя и контакты не нужны, не называй их и в записи. Ответы и голосовые записи получит команда опроса, когда ты нажмёшь «Отправить». Голос расшифровывает внешний сервис распознавания речи OpenAI. Черновик текста хранится только в твоём браузере. Нажимая «Можно голосом», ты соглашаешься на запись.</details></div></div>`;
   }
 
   function end() {
@@ -107,15 +107,14 @@
   }
 
   function collect() {
-    const rows = [['Марки показаны в порядке', S.order.join(', ')]];
+    const rows = [['Порядок марок', S.order.join(', ')]];
     for (const st of list()) for (const p of st.parts) {
       const n = p.name || p.label, v = S.A[p.key];
       if (p.t === 'story') {
         rows.push([n, (v || '').trim()]);
         rows.push([n + ' (уточнение)', S.asked[p.key] ? (S.A[p.key + '+'] || '').trim() : '']);
         rows.push([n + ' (голос)', voices[p.key] ? { voice: p.key } : '']);
-        rows.push([n + ' (расшифровка)', '']);
-      } else rows.push([n, Array.isArray(v) ? v.join(', ') : p.t === 'one' && !p.opts.includes(v) ? '' : (v || '').trim()]);
+      } else rows.push([n, p.t === 'text' ? (v || '').trim() : { pick: p.t === 'many' ? v || [] : p.opts.includes(v) ? [v] : [] }]);
     }
     return rows;
   }
@@ -126,8 +125,7 @@
       if (window.ENDPOINT) {
         const audio = {};
         for (const [k, v] of Object.entries(voices)) audio[k] = { mime: v.blob.type, data: await b64(v.blob) };
-        // text/plain, чтобы браузер не слал предварительный запрос: Apps Script его не понимает
-        const r = await fetch(window.ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        const r = await fetch(window.ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: S.id, minutes: Math.round((Date.now() - S.began) / 6000) / 10, rows: collect(), audio }) });
         const j = await r.json(); if (!j.ok) throw Error(j.error);
       }
@@ -212,7 +210,7 @@
     if (d.a === 'next') next();
     if (d.a === 'unstop') { S.stop = false; delete S.A.age; save(); render(1); }
     if (d.a === 'again') { voices = {}; S = fresh(); save(); render(); scrollTo(0, 0); }
-    if (d.a === 'copy') copy(collect().map(([k, v]) => `${k}: ${v && v.voice ? '[запись]' : v}`).join('\n'), b, 'Скопировано');
+    if (d.a === 'copy') copy(collect().map(([k, v]) => `${k}: ${v.voice ? '[запись]' : v.pick ? v.pick.join(', ') : v}`).join('\n'), b, 'Скопировано');
     if (d.a === 'share') {
       const url = location.origin + location.pathname;
       if (navigator.share) navigator.share({ title: document.title, url }).catch(() => {});
