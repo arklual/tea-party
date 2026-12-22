@@ -44,6 +44,7 @@ h2{font-size:clamp(27px,7vw,36px)}
 .sub{color:var(--soft);margin-top:8px}
 .part{margin-top:22px}
 .lab{display:block;font-weight:700;font-size:18px;margin-bottom:10px;padding:0}
+.lab span{font-weight:400;font-size:15px;color:var(--soft);white-space:nowrap;margin-left:4px}
 .opts{display:grid;gap:8px}
 .opts.c{display:flex;flex-wrap:wrap}
 .opts button{min-height:50px;padding:11px 16px;border:2px solid var(--line);border-radius:10px;background:#fff;text-align:left;line-height:1.25;font-weight:500}

@@ -5,7 +5,7 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
-  const fresh = () => ({ i: -1, A: {}, order: shuffle([...BRANDS]), asked: {}, none: {}, id: uid(), began: 0 });
+  const fresh = () => ({ i: -1, A: {}, order: shuffle([...BRANDS]), asked: {}, voiced: {}, id: uid(), began: 0 });
   let S = { ...fresh(), ...load() };
   let voices = {}, rec = null, asking = false, busy = false, error = '', timer = 0;
   const canRecord = !!(window.MediaRecorder && navigator.mediaDevices?.getUserMedia);
@@ -24,13 +24,13 @@
     const v = S.A[p.key];
     if (p.t === 'one') return p.opts.includes(v);
     if (p.t === 'many') return !!(v && v.length);
-    if (p.t === 'story') return !!voices[p.key] || (v || '').trim().length > 2 || !!S.none[p.key];
+    if (p.t === 'story') return !!voices[p.key] || !!(v || '').trim();
     return !!(v || '').trim();
   };
-  const done = st => st.parts.every(p => p.req === false || has(p) || (p.key === 'role' && (S.A.roleOwn || '').trim()));
+  const done = st => st.parts.every(p => p.req === false || p.t === 'story' || has(p) || (p.key === 'role' && (S.A.roleOwn || '').trim()));
 
   const mic = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm7-4a7 7 0 0 1-6 6.9V22h-2v-4.100A7 7 0 0 1 5 11h2a5 5 0 0 0 10 0z"/></svg>';
-  const lab = (p, f) => p.label ? `<label class="lab" for="${f}">${p.label}</label>` : '';
+  const lab = (p, f) => p.label ? `<label class="lab" for="${f}">${p.label}${p.t === 'story' || p.req === false && !p.plain ? ' <span>по желанию</span>' : ''}</label>` : '';
   function partHTML(p, st, n) {
     const v = S.A[p.key], f = 'f' + n, name = esc(p.label || st.title);
     if (p.t === 'one' || p.t === 'many') {
@@ -49,7 +49,7 @@
       <ul class="hints">${p.hints.map(h => `<li>${h}</li>`).join('')}</ul>
       <textarea id="${f}" data-t="${p.key}" aria-label="${name}" maxlength="3000" placeholder="Пиши как другу, с подробностями">${esc(v || '')}</textarea>
       ${canRecord ? `<div class="voice">${vo ? `<audio controls src="${vo.url}"></audio><button type="button" class="quiet" data-del="${p.key}">Удалить запись</button>`
-        : `<button type="button" class="mic${on ? ' on' : ''}" data-rec="${p.key}">${mic}<span>${on ? 'Остановить 0:00' : 'Рассказать голосом'}</span></button><span class="note">До двух минут. Запись услышит только команда опроса.</span>`}</div>` : ''}
+        : `<button type="button" class="mic${on ? ' on' : ''}" data-rec="${p.key}">${mic}<span>${on ? 'Остановить 0:00' : 'Можно голосом'}</span></button><span class="note">До двух минут. Запись услышит только команда опроса.</span>`}</div>` : ''}
       ${S.asked[p.key] ? `<div class="follow"><label class="lab" for="${f}b">${p.follow}</label><textarea class="mid" id="${f}b" data-t="${p.key}+" maxlength="1500">${esc(S.A[p.key + '+'] || '')}</textarea></div>` : ''}</div>`;
   }
 
@@ -64,7 +64,6 @@
       app.innerHTML = `<div class="tagwrap"><div class="string"></div><div class="tag enter"><div class="hole"></div><h2 tabindex="-1">Спасибо, что заглянул(а)!</h2><p class="sub">В опросе участвуют люди от 18 лет. Ответы не отправлены.</p><div class="foot"><button class="main" data-a="unstop">Исправить возраст</button></div></div></div>`;
       return;
     }
-    const story = st.parts.find(p => p.t === 'story');
     const traits = st.guest && S.A['g:' + st.guest];
     app.innerHTML = `<div class="tagwrap"><div class="string"></div><div class="tag${enter ? ' enter' : ''}"><div class="hole"></div>
       <div class="top">${st.lock ? '' : '<button type="button" class="quiet" data-a="back">Назад</button>'}<progress max="${L.length}" value="${S.i + 1}" aria-label="Чай заваривается"></progress></div>
@@ -72,8 +71,7 @@
       <h2 tabindex="-1">${esc(st.title)}</h2>${st.sub ? `<p class="sub">${st.sub}</p>` : ''}
       ${st.parts.map((p, n) => partHTML(p, st, n)).join('')}
       <div class="foot"><p class="err" role="alert"${error ? '' : ' hidden'}>${error}</p>
-        <button type="button" class="main" data-a="next">${last ? 'Отправить и узнать, какой я гость' : 'Дальше'}</button>
-        ${story ? `<button type="button" class="quiet" data-a="none">${story.none || 'Не могу вспомнить'}</button>` : ''}</div></div></div>`;
+        <button type="button" class="main" data-a="next">${last ? 'Отправить и узнать, какой я гость' : 'Дальше'}</button></div></div></div>`;
     sync();
     if (enter) { scrollTo(0, 0); app.querySelector('h2').focus({ preventScroll: true }); }
   }
@@ -84,8 +82,6 @@
     const back = app.querySelector('[data-a=back]'); if (back) back.disabled = busy;
     if (busy) b.textContent = 'Отправляем…';
     else if (st.parts.some(p => p.skip)) b.textContent = st.parts.some(has) ? 'Дальше' : 'Пропустить';
-    const none = app.querySelector('[data-a=none]'), sp = st.parts.find(p => p.t === 'story');
-    if (none && sp) none.hidden = busy || !!rec || !!voices[sp.key] || (S.A[sp.key] || '').trim().length > 2;
   }
 
   function start() {
@@ -95,8 +91,8 @@
       <p>Вспомни, что и почему ты пьёшь, познакомься с гостями и узнай, какой гость ты. В конце будет рецепт под твой вкус.</p>
       ${window.ENDPOINT ? '' : '<div class="trial">Пробная версия: ответы пока не сохраняются.</div>'}
       <button class="main" data-a="start">${S.began ? 'Продолжить' : 'Войти'}</button>
-      <small>6–8 минут, от 18 лет. Подойдёт, даже если чай ты не любишь. Отвечать можно текстом или голосом.</small>
-      <details><summary>Что будет с ответами</summary>Это учебный опрос студентов ЦУ, участие добровольное. Имя и контакты не нужны, не называй их и в записи. Ответы и голосовые записи получит команда опроса, когда ты нажмёшь «Отправить». Черновик текста хранится только в твоём браузере. Нажимая «Рассказать голосом», ты соглашаешься на запись.</details></div></div>`;
+      <small>6–8 минут, от 18 лет. Подойдёт, даже если чай ты не любишь. Почти всё в кнопках, а истории добавляй по желанию.</small>
+      <details><summary>Что будет с ответами</summary>Это учебный опрос студентов ЦУ, участие добровольное. Имя и контакты не нужны, не называй их и в записи. Ответы и голосовые записи получит команда опроса, когда ты нажмёшь «Отправить». Черновик текста хранится только в твоём браузере. Нажимая «Можно голосом», ты соглашаешься на запись.</details></div></div>`;
   }
 
   function end() {
@@ -115,7 +111,7 @@
     for (const st of list()) for (const p of st.parts) {
       const n = p.name || p.label, v = S.A[p.key];
       if (p.t === 'story') {
-        rows.push([n, (v || '').trim() || (S.none[p.key] && !voices[p.key] ? `[${p.none || 'Не могу вспомнить'}]` : '')]);
+        rows.push([n, (v || '').trim()]);
         rows.push([n + ' (уточнение)', S.asked[p.key] ? (S.A[p.key + '+'] || '').trim() : '']);
         rows.push([n + ' (голос)', voices[p.key] ? { voice: p.key } : '']);
       } else rows.push([n, Array.isArray(v) ? v.join(', ') : p.t === 'one' && !p.opts.includes(v) ? '' : (v || '').trim()]);
@@ -149,7 +145,9 @@
     const L = list(), st = L[S.i]; if (busy || rec || !done(st)) return;
     if (S.A.age === 'Меньше 18') { S.stop = true; return render(1); }
     const p = st.parts.find(p => p.t === 'story');
-    if (p && !S.none[p.key] && !voices[p.key] && !S.asked[p.key] && (S.A[p.key] || '').trim().length < 80) {
+    const text = p ? (S.A[p.key] || '').trim() : '';
+    // уточняем, только если человек начал рассказывать; пустую историю пропускаем молча
+    if (text && text.length < 80 && !voices[p.key] && !S.asked[p.key]) {
       S.asked[p.key] = true; save(); render();
       const f = app.querySelector('.follow'); f.scrollIntoView({ block: 'center' }); return f.querySelector('textarea').focus({ preventScroll: true });
     }
@@ -172,7 +170,7 @@
     m.onstop = () => {
       clearInterval(me.tick); stream.getTracks().forEach(t => t.stop());
       const blob = new Blob(chunks, { type: m.mimeType || 'audio/webm' });
-      if (blob.size) { voices[key] = { blob, url: URL.createObjectURL(blob) }; delete S.none[key]; }
+      if (blob.size) { voices[key] = { blob, url: URL.createObjectURL(blob) }; S.voiced[key] = true; save(); }
       if (rec === me) rec = null;
       render();
     };
@@ -207,11 +205,10 @@
     const d = b.dataset;
     if (d.p) return rec || pick(+d.p, +d.o);
     if (d.rec) return toggleRec(d.rec);
-    if (d.del) { URL.revokeObjectURL(voices[d.del].url); delete voices[d.del]; return render(); }
+    if (d.del) { URL.revokeObjectURL(voices[d.del].url); delete voices[d.del]; delete S.voiced[d.del]; save(); return render(); }
     if (d.a === 'start') { S.began ||= Date.now(); S.i = Math.max(0, S.at || 0); save(); render(1); }
     if (d.a === 'back') { S.i === 0 ? (S.at = 0, go(-1)) : go(-1); }
     if (d.a === 'next') next();
-    if (d.a === 'none') { const p = list()[S.i].parts.find(p => p.t === 'story'); S.none[p.key] = true; if (!done(list()[S.i])) { delete S.none[p.key]; error = 'Сначала отметь варианты выше.'; return render(); } next(); }
     if (d.a === 'unstop') { S.stop = false; delete S.A.age; save(); render(1); }
     if (d.a === 'again') { voices = {}; S = fresh(); save(); render(); scrollTo(0, 0); }
     if (d.a === 'copy') copy(collect().map(([k, v]) => `${k}: ${v && v.voice ? '[запись]' : v}`).join('\n'), b, 'Скопировано');
@@ -223,9 +220,13 @@
   });
   app.addEventListener('input', e => {
     const k = e.target.dataset.t; if (!k) return;
-    S.A[k] = e.target.value; delete S.none[k]; save(); sync();
+    S.A[k] = e.target.value; save(); sync();
   });
-  // голос не переживает перезагрузку: возвращаемся к вопросу, который остался без ответа
-  if (S.i > 0 && !S.result) { const k = list().slice(0, S.i).findIndex(st => !done(st)); if (k >= 0) S.i = k; }
+  // голос не переживает перезагрузку: возвращаемся к первой пропавшей записи и говорим об этом
+  if (S.i >= 0 && !S.result) {
+    const k = list().findIndex((st, i) => i <= S.i && (!done(st) && i < S.i || st.parts.some(p => S.voiced[p.key])));
+    if (k >= 0) { S.i = k; if (Object.keys(S.voiced).length) error = 'Страница обновилась, и голосовая запись пропала. Запиши ещё раз или иди дальше.'; }
+  }
+  S.voiced = {};
   render();
 })();
